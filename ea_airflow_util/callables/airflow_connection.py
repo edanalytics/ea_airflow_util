@@ -40,7 +40,8 @@ def get_airflow_client_config():
             "connection called `airflow-admin-api`, but Connection.get_connection_from_secrets() "
             "did not turn it up. If it exists, then please submit a ticket. Otherwise, "
             "please follow the instructions in this document to set up the user and "
-            "connection to use the Airflow Client."
+            "connection to use the Airflow Client: "
+            "https://edanalytics.slite.com/app/docs/uTcc8vOMI55OpX"
         ) from e
 
     if not conn.login:
@@ -48,7 +49,7 @@ def get_airflow_client_config():
             "The airflow-admin-api Connection is missing a username in the 'login' field. "
             "Please ensure that the 'login' field is set to the username of the Airflow Admin API user. "
             "For more information about setting up the Admin user, see this guide: "
-            ""
+            "https://edanalytics.slite.com/app/docs/uTcc8vOMI55OpX"
         )
 
     if not conn.password:
@@ -56,7 +57,7 @@ def get_airflow_client_config():
             "The airflow-admin-api Connection is missing a password in the 'password' field. "
             "Please ensure that the 'password' field is set to the password of the Airflow Admin API user."
             "For more information about setting up the Admin user, see this guide: "
-            ""
+            "https://edanalytics.slite.com/app/docs/uTcc8vOMI55OpX"
         )
 
     logger.info("Attempting to fetch Airflow Python API access token")
