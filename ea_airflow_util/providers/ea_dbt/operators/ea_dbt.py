@@ -18,7 +18,7 @@ def _agent_debug_log(
     *,
     hypothesis_id: str,
     location: str,
-    run_id: str = "post-fix-2",
+    run_id: str = "post-fix-3",
 ) -> None:
     # #region agent log
     payload = {
@@ -43,6 +43,13 @@ def _agent_debug_log(
     # #endregion
 
 
+def _default_snowflake_cache_dir() -> str | None:
+    home = os.environ.get("HOME")
+    if not home:
+        return None
+    return os.path.join(home, ".cache", "snowflake")
+
+
 def _normalize_snowflake_cache_env() -> dict:
     """
     gosnowflake reads SF_TEMPORARY_CREDENTIAL_CACHE_DIR literally (no shell expansion).
@@ -52,29 +59,71 @@ def _normalize_snowflake_cache_env() -> dict:
     report: dict = {"HOME": os.environ.get("HOME")}
     raw = os.environ.get("SF_TEMPORARY_CREDENTIAL_CACHE_DIR")
     report["raw"] = raw
-    if not raw:
+
+    target: str | None = None
+    if raw:
+        target = os.path.expandvars(os.path.expanduser(raw))
+        report["expanded"] = target
+    else:
+        target = _default_snowflake_cache_dir()
+        report["default_from_home"] = target
+
+    if not target:
+        report["action"] = "no_cache_dir_resolved"
+        report["after"] = None
         return report
 
-    expanded = os.path.expandvars(os.path.expanduser(raw))
-    report["expanded"] = expanded
-
-    target = expanded
     try:
         os.makedirs(target, mode=0o700, exist_ok=True)
     except OSError as exc:
         report["mkdir_error"] = str(exc)
-        target = None
+        fallback = _default_snowflake_cache_dir()
+        if fallback and fallback != target:
+            target = fallback
+            report["fallback"] = fallback
+            try:
+                os.makedirs(target, mode=0o700, exist_ok=True)
+            except OSError as exc2:
+                report["fallback_mkdir_error"] = str(exc2)
+                os.environ.pop("SF_TEMPORARY_CREDENTIAL_CACHE_DIR", None)
+                report["action"] = "unset_unusable"
+                report["after"] = None
+                return report
+        else:
+            os.environ.pop("SF_TEMPORARY_CREDENTIAL_CACHE_DIR", None)
+            report["action"] = "unset_unusable"
+            report["after"] = None
+            return report
 
-    if target and os.path.isdir(target):
+    if os.path.isdir(target):
         os.environ["SF_TEMPORARY_CREDENTIAL_CACHE_DIR"] = target
-        report["action"] = "set_expanded_path"
+        report["action"] = "set_absolute_path"
+        report["cache_stat"] = _path_stat_summary(target)
     else:
-        # Unset broken value so gosnowflake can use $HOME/.cache/snowflake.
         os.environ.pop("SF_TEMPORARY_CREDENTIAL_CACHE_DIR", None)
-        report["action"] = "unset_invalid"
+        report["action"] = "unset_not_a_dir"
 
     report["after"] = os.environ.get("SF_TEMPORARY_CREDENTIAL_CACHE_DIR")
     return report
+
+
+def _path_stat_summary(path: str) -> str:
+    try:
+        st = os.stat(path)
+    except OSError as exc:
+        return f"missing_or_error:{exc}"
+    kind = "dir" if os.path.isdir(path) else "not_dir"
+    return f"{kind},mode={oct(st.st_mode & 0o777)}"
+
+
+def _gosnowflake_loaded() -> bool:
+    for name in sys.modules:
+        if "gosnowflake" in name or name in (
+            "snowflake.connector",
+            "snowflake.connector.connection",
+        ):
+            return True
+    return False
 
 
 # Normalize before dbt/snowflake can be imported anywhere in this worker process.
@@ -107,7 +156,7 @@ def dbt_task(
             "dbt_already_imported": "dbt" in sys.modules,
             "gosnowflake_imported": _gosnowflake_loaded(),
         },
-        hypothesis_id="J",
+        hypothesis_id="K",
         location="ea_dbt.py:dbt_task:pre_import",
     )
 
@@ -121,36 +170,43 @@ def dbt_task(
             ),
             "gosnowflake_imported": _gosnowflake_loaded(),
         },
-        hypothesis_id="J",
+        hypothesis_id="K",
         location="ea_dbt.py:dbt_task:post_import",
     )
 
     runner = dbtRunner()
-    result: dbtRunnerResult = runner.invoke(
-        cmd,
-        project_dir=project_dir,
-        profiles_dir=profiles_dir,
-        target=target,
-        select=select,
-        vars=vars or {},
-    )
+    result: dbtRunnerResult | None = None
+    invoke_error: BaseException | None = None
+    try:
+        result = runner.invoke(
+            cmd,
+            project_dir=project_dir,
+            profiles_dir=profiles_dir,
+            target=target,
+            select=select,
+            vars=vars or {},
+        )
+    except BaseException as exc:  # noqa: BLE001
+        invoke_error = exc
+        raise
+    finally:
+        _agent_debug_log(
+            "dbt_task invoke finished",
+            {
+                "success": result.success if result is not None else None,
+                "invoke_error": type(invoke_error).__name__ if invoke_error else None,
+                "exception_type": (
+                    type(result.exception).__name__
+                    if result and result.exception
+                    else None
+                ),
+                "SF_TEMPORARY_CREDENTIAL_CACHE_DIR": os.environ.get(
+                    "SF_TEMPORARY_CREDENTIAL_CACHE_DIR"
+                ),
+            },
+            hypothesis_id="B",
+            location="ea_dbt.py:dbt_task:post_invoke",
+        )
 
-    _agent_debug_log(
-        "dbt_task invoke finished",
-        {
-            "success": result.success,
-            "exception_type": type(result.exception).__name__ if result.exception else None,
-        },
-        hypothesis_id="B",
-        location="ea_dbt.py:dbt_task:post_invoke",
-    )
-
-    if not result.success:
+    if result is not None and not result.success:
         raise AirflowFailException() from result.exception
-
-
-def _gosnowflake_loaded() -> bool:
-    for name in sys.modules:
-        if "gosnowflake" in name or name in ("snowflake.connector", "snowflake.connector.connection"):
-            return True
-    return False
