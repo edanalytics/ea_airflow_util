@@ -43,6 +43,6 @@ def dbt_task(
 
     try:
         logger.info(f"Running dbt with args: {args}")
-        subprocess.run(args, check=True, capture_output=True)
+        subprocess.run(args, check=True, capture_output=False)
     except subprocess.CalledProcessError as e:
         raise AirflowFailException() from e
