@@ -5,11 +5,13 @@ from ea_airflow_util.providers.ea_dbt.operators.ea_dbt import dbt_task
 
 
 class RunDbtDag:
+
     def __init__(
         self,
         environment: str,
         dbt_repo_path: str,
         dbt_target_name: str,
+        dbt_bin_path: str,
         full_refresh: bool = False,
         seed_vars: dict | None = None,
         run_vars: dict | None = None,
@@ -24,6 +26,7 @@ class RunDbtDag:
         # dbt paths
         self.dbt_repo_path = dbt_repo_path
         self.dbt_target_name = dbt_target_name
+        self.dbt_bin_path = dbt_bin_path
 
         self.full_refresh = full_refresh
 
@@ -67,15 +70,13 @@ class RunDbtDag:
             "project_dir": self.dbt_repo_path,
             "profiles_dir": "/home/airflow/.dbt",
             "target": self.dbt_target_name,
+            "dbt_bin_path": self.dbt_bin_path,
         }
 
         # Quickie to make task id's
         def tid(cmd):
             return f"dbt_{cmd}_{self.environment}"
 
-        # TODO: Test this assumption.
-        # By setting the DAG in this most upstream task, Airflow will assign
-        # the same DAG in downstream tasks.
         dbt_deps = dbt_task.override(task_id=tid("deps"), dag=self.dag)(
             "deps", **dbt_kwargs
         )
@@ -92,7 +93,7 @@ class RunDbtDag:
             "test", vars=self.test_vars, **dbt_kwargs
         )
 
-        pre_run = dbt_deps  # >> dbt_debug
+        pre_run = dbt_deps
 
         if self.upload_artifacts:
             dbt_artifacts = dbt_task.override(
