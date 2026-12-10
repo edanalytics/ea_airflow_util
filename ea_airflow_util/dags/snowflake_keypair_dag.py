@@ -8,7 +8,7 @@ from ea_airflow_util.callables import snowflake_keypair
 
 
 @task
-def get_keypairs_to_rotate() -> List[str]:
+def get_keypairs_to_rotate() -> list[str]:
     snowflake_users = get_current_context()["params"]["snowflake_users"]
     if not snowflake_users:
         raise AirflowSkipException("No users specified to rotate!")
@@ -20,7 +20,7 @@ def rotate_keypairs(
     key_rotator_conn_id: str,
     snowflake_user: str,
     output_dir: str,
-) -> Dict[str, str]:
+) -> dict[str, str]:
     return snowflake_keypair.rotate_keypair(
         key_rotator_conn_id=key_rotator_conn_id,
         snowflake_user=snowflake_user,
@@ -33,7 +33,7 @@ class SnowflakeKeypairRotationDag:
         self,
         *,
         key_rotator_conn_id: str,
-        snowflake_users: List[str],
+        snowflake_users: list[str],
         key_dir: str = "/efs/snowflake_keys",
         **kwargs
     ) -> None:
