@@ -15,7 +15,7 @@ def get_keypairs_to_rotate() -> list[str]:
     return snowflake_users
 
 
-@task(map_index_template="{{ task.parameters['snowflake_user'] }}")
+@task(map_index_template="{{ task.op_kwargs['snowflake_user'] }}")
 def rotate_keypairs(
     key_rotator_conn_id: str,
     snowflake_user: str,
