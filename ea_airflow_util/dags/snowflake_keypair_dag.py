@@ -22,7 +22,9 @@ class SnowflakeKeypairRotationDag:
         self.key_dir = key_dir
 
         params = {
-            "snowflake_users": Param(self.snowflake_users, type="array", description="Subset which users to rotate."),
+            "snowflake_users": Param(
+                default=[], examples=self.snowflake_users, type="array", description="Subset which users to rotate."
+            ),
         }
 
         self.dag = EACustomDAG(params=params, **kwargs)
