@@ -1,27 +1,40 @@
+import os
 import textwrap
+from urllib.parse import urlparse
 
 from airflow.providers.slack.hooks.slack_webhook import SlackWebhookHook
 from airflow.sdk import Variable
 
 
-def get_base_url(context: dict) -> str:
+def make_log_url(context: dict) -> str:
     """
-    Get this Stadium's base url. Looks like
-    "https://district-dev.getstadium.org" (no trailing slash).
+    Make the log url for the passed task `context`.
 
     Airflow v3 changed its behavior of its environment variable
     `AIRFLOW__API__BASE_URL` (we were using the v2 equivalent
     `AIRFLOW__WEBSERVER__BASE_URL`), such that setting it prevented task
-    execution. So now we set the same value to a custom variable,
-    `AIRFLOW_VAR_STADIUM_BASE_URL`.
+    execution. So now we set the clouformation "DomainName" value to a custom
+    variable, `AIRFLOW_VAR_STADIUM_DOMAIN_NAME`. Looks like
+    `my-airflow-prod.getstadium.org`.
 
-    If `AIRFLOW_VAR_STADIUM_BASE_URL` is not set for some reason, this function
-    will fallback to `context["ti"].log_url`, which is constructed using
-    `AIRFLOW__API__BASE_URL`, which will be `http://localhost:8080`, unless
-    ya'll have figured out what the deal is with `AIRFLOW__API__BASE_URL` and
-    started using it again.
+    So this functions gets the full log URL via `context["ti"].log_url`, then
+    replaces the domain name with the value from
+    `AIRFLOW_VAR_STADIUM_DOMAIN_NAME`.
+
+    If `AIRFLOW_VAR_STADIUM_DOMAIN_NAME` is not set for some reason, this
+    function will simply return `context["ti"].log_url`
     """
-    return Variable.get("stadium_base_url", context["ti"].log_url)
+
+    domain_name = Variable.get("stadium_domain_name", None)
+    log_url = context["ti"].log_url
+
+    if not domain_name:
+        return log_url
+
+    parsed = urlparse(log_url)
+    parsed = parsed._replace(netloc=domain_name)
+
+    return parsed
 
 
 def _execute_slack_message(http_conn_id: str, message: str, **kwargs):
@@ -42,7 +55,7 @@ def slack_alert_failure(context: dict, http_conn_id: str, **kwargs):
         *Task*: {context["ti"].task_id}
         *Dag*: {context["ti"].dag_id}
         *Execution Time*: {context["dag_run"].logical_date}
-        *Log Url*: {get_base_url(context)}
+        *Log Url*: {make_log_url(context)}
     """)
     return _execute_slack_message(http_conn_id=http_conn_id, message=message, **kwargs)
 
@@ -91,7 +104,7 @@ def slack_alert_download_failure(
         *Task*: {context["ti"].task_id}
         *Dag*: {context["ti"].dag_id}
         *Execution Time*: {context["dag_run"].logical_date}
-        *Log Url*: {get_base_url(context)}
+        *Log Url*: {make_log_url(context)}
         *Error*: {error}
     """)
     return _execute_slack_message(http_conn_id=http_conn_id, message=message, **kwargs)
@@ -112,7 +125,7 @@ def slack_alert_s3_upload_failure(
         *Task*: {context["ti"].task_id}
         *Dag*: {context["ti"].dag_id}
         *Execution Time*: {context["dag_run"].logical_date}
-        *Log Url*: {get_base_url(context)}
+        *Log Url*: {make_log_url(context)}
         *Error*: {error}
     """)
     return _execute_slack_message(http_conn_id=http_conn_id, message=message, **kwargs)
@@ -133,7 +146,7 @@ def slack_alert_insert_failure(
         *Task*: {context["ti"].task_id}
         *Dag*: {context["ti"].dag_id}
         *Execution Time*: {context["dag_run"].logical_date}
-        *Log Url*: {get_base_url(context)}
+        *Log Url*: {make_log_url(context)}
         *Error*: {error}
     """)
     return _execute_slack_message(http_conn_id=http_conn_id, message=message, **kwargs)
@@ -157,7 +170,7 @@ def slack_alert_file_format_failure(
         *Task*: {context["ti"].task_id}
         *Dag*: {context["ti"].dag_id}
         *Execution Time*: {context["dag_run"].logical_date}
-        *Log Url*: {get_base_url(context)}
+        *Log Url*: {make_log_url(context)}
     """)
     return _execute_slack_message(http_conn_id=http_conn_id, message=message, **kwargs)
 
@@ -175,7 +188,7 @@ def slack_alert_match_spec_failure(
         *Task*: {context["ti"].task_id}
         *Dag*: {context["ti"].dag_id}
         *Execution Time*: {context["dag_run"].logical_date}
-        *Log Url*: {get_base_url(context)}
+        *Log Url*: {make_log_url(context)}
         *Error*: {error}
     """)
     return _execute_slack_message(http_conn_id=http_conn_id, message=message, **kwargs)
