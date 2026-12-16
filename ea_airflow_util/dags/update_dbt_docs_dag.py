@@ -66,6 +66,7 @@ class UpdateDbtDocsDag:
             ["docs", "generate"],
             project_dir=self.dbt_repo_path,
             target=self.dbt_target_name,
+            profiles_dir="~/.dbt",
         )
 
         docs_files = [
