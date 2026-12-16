@@ -5,6 +5,7 @@ from airflow_client.client import (
     Configuration,
     ConnectionApi,
     ConnectionBody,
+    DAGApi
 )
 
 logger = logging.getLogger(__name__)
@@ -131,3 +132,34 @@ def list_conn(
         conn_ids = [conn.connection_id for conn in response.connections]
 
     return conn_ids
+
+
+def list_dags(
+    config: Configuration | None = None,
+    **kwargs  # Keyword arguments to pass to DagApi.list_dags()
+) -> list[str]:
+    """
+    List DAGs using the DAGApi.get_dags() endpoint.
+    https://github.com/apache/airflow-client-python/blob/main/docs/DAGApi.md#parameters-6
+    """
+    dag_ids = []
+
+    with ApiClient(config or get_airflow_client_config()) as client:
+        dag_api = DAGApi(client)
+
+        offset = 0
+        limit = 100
+        while True:
+            dag_collection = dag_api.get_dags(limit=limit, offset=offset, **kwargs)
+            dag_ids.extend(dag_info.dag_id for dag_info in dag_collection.dags)
+
+            # The total number of entries is always saved in the response object.   
+            if len(dag_ids) >= dag_collection.total_entries:
+                break
+            if not dag_collection.dags:
+                raise RuntimeError(
+                    "Airflow API returned an empty DAG page before all DAGs were retrieved."
+                )
+            offset += len(dag_collection.dags)
+
+    return dag_ids
