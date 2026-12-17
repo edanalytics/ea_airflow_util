@@ -15,6 +15,7 @@ def dbt_task(
     target: str,
     select: str | list[str] = "*",
     vars: dict | None = None,
+    full_refresh: bool = False,
     dbt_bin_path: str = "/home/airflow/.venv/airflow/bin/dbt",
 ) -> None:
 
@@ -40,6 +41,9 @@ def dbt_task(
 
     if vars:
         args.extend(["--vars", vars])
+
+    if full_refresh:
+        args.append("--full-refresh")
 
     try:
         logger.info(f"Running dbt with args: {args}")
