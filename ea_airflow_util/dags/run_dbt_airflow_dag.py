@@ -78,11 +78,11 @@ class RunDbtDag:
             return f"dbt_{cmd}_{self.environment}"
 
         dbt_seed = dbt_task.override(task_id=tid("seed"), dag=self.dag)(
-            "seed", vars=self.seed_vars, **dbt_kwargs
+            "seed", vars=self.seed_vars, full_refresh=True, **dbt_kwargs
         )
 
         dbt_run = dbt_task.override(task_id=tid("run"), dag=self.dag)(
-            "run", vars=self.run_vars, **dbt_kwargs
+            "run", vars=self.run_vars, full_refresh=self.full_refresh, **dbt_kwargs
         )
 
         dbt_test = dbt_task.override(task_id=tid("test"), dag=self.dag)(
@@ -92,7 +92,12 @@ class RunDbtDag:
         if self.upload_artifacts:
             dbt_artifacts = dbt_task.override(
                 task_id=tid("build_artifact_tables"), dag=self.dag
-            )("run", select="package:dbt_artifacts", **dbt_kwargs)
+            )(
+                "run",
+                select="package:dbt_artifacts",
+                full_refresh=self.full_refresh,
+                **dbt_kwargs,
+            )
             pre_run = dbt_artifacts >> dbt_seed
         else:
             pre_run = dbt_seed
