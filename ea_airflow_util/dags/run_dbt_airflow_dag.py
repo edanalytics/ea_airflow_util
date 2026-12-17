@@ -78,7 +78,7 @@ class RunDbtDag:
             return f"dbt_{cmd}_{self.environment}"
 
         dbt_seed = dbt_task.override(task_id=tid("seed"), dag=self.dag)(
-            "seed", vars=self.seed_vars, **dbt_kwargs
+            "seed", vars=self.seed_vars, full_refresh=True, **dbt_kwargs
         )
 
         dbt_run = dbt_task.override(task_id=tid("run"), dag=self.dag)(
