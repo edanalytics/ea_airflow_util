@@ -40,6 +40,7 @@ class UpdateDbtDocsDag:
         dbt_target_name: str,
         dbt_bin_path: str,
         dbt_docs_s3_conn_id: str,
+        profiles_dir: str = "/home/airflow/.dbt",
         dbt_docs_custom_html: str | None = None,
         dbt_docs_custom_css: str | None = None,
         dbt_docs_images: list | None = None,
@@ -52,6 +53,7 @@ class UpdateDbtDocsDag:
         self.dbt_repo_path = dbt_repo_path
         self.dbt_target_name = dbt_target_name
         self.dbt_bin_path = dbt_bin_path
+        self.profiles_dir = profiles_dir
         self.dbt_docs_custom_html = dbt_docs_custom_html
         self.dbt_docs_custom_css = dbt_docs_custom_css
         self.dbt_docs_images = dbt_docs_images
@@ -66,7 +68,7 @@ class UpdateDbtDocsDag:
             ["docs", "generate"],
             project_dir=self.dbt_repo_path,
             target=self.dbt_target_name,
-            profiles_dir="~/.dbt",
+            profiles_dir=self.profiles_dir,
         )
 
         docs_files = [
