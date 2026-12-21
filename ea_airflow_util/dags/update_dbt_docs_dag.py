@@ -62,6 +62,14 @@ class UpdateDbtDocsDag:
 
     def update_dbt_docs(self, on_success_callback=None):
 
+        dbt_compile_with_catalog = dbt_task.override(task_id="dbt_compile_with_catalog")(
+            "compile",
+            project_dir=self.dbt_repo_path,
+            target=self.dbt_target_name,
+            profiles_dir=self.profiles_dir,
+            write_catalog=True,
+        )
+
         dbt_docs_generate_task = dbt_task.override(
             task_id="dbt_generate_docs", on_success_callback=on_success_callback
         )(
@@ -105,4 +113,4 @@ class UpdateDbtDocsDag:
                 )
             )
 
-        dbt_docs_generate_task >> upload_tasks
+        dbt_compile_with_catalog >> dbt_docs_generate_task >> upload_tasks
