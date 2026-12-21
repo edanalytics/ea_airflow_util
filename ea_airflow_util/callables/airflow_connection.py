@@ -62,7 +62,7 @@ def get_airflow_client_config():
 
     logger.info("Attempting to fetch Airflow Python API access token")
     response = requests.post(
-        "http://localhost:8080",
+        "http://localhost:8080/auth/token",
         json={
             "username": conn.login,
             "password": conn.password,
