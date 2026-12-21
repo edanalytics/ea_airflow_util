@@ -1,10 +1,9 @@
-from airflow.decorators import task
-from airflow.exceptions import AirflowSkipException
-from airflow.models.param import Param
-from airflow.operators.python import get_current_context
+from airflow.sdk import get_current_context, task
+from airflow.sdk import Param
+from airflow.sdk.exceptions import AirflowSkipException
 
-from ea_airflow_util.dags.ea_custom_dag import EACustomDAG
 from ea_airflow_util.callables import snowflake_keypair
+from ea_airflow_util.dags.ea_custom_dag import EACustomDAG
 
 
 @task
@@ -35,7 +34,7 @@ class SnowflakeKeypairRotationDag:
         key_rotator_conn_id: str,
         snowflake_users: list[str],
         key_dir: str = "/efs/snowflake_keys",
-        **kwargs
+        **kwargs,
     ) -> None:
         self.key_rotator_conn_id = key_rotator_conn_id
         self.snowflake_users = snowflake_users

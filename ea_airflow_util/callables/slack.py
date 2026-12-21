@@ -1,8 +1,40 @@
+import os
 import textwrap
-
-from typing import Union
+from urllib.parse import urlparse
 
 from airflow.providers.slack.hooks.slack_webhook import SlackWebhookHook
+from airflow.sdk import Variable
+
+
+def make_log_url(context: dict) -> str:
+    """
+    Make the log url for the passed task `context`.
+
+    Airflow v3 changed its behavior of its environment variable
+    `AIRFLOW__API__BASE_URL` (we were using the v2 equivalent
+    `AIRFLOW__WEBSERVER__BASE_URL`), such that setting it prevented task
+    execution. So now we set the clouformation "DomainName" value to a custom
+    variable, `AIRFLOW_VAR_STADIUM_DOMAIN_NAME`. Looks like
+    `my-airflow-prod.getstadium.org`.
+
+    So this functions gets the full log URL via `context["ti"].log_url`, then
+    replaces the domain name with the value from
+    `AIRFLOW_VAR_STADIUM_DOMAIN_NAME`.
+
+    If `AIRFLOW_VAR_STADIUM_DOMAIN_NAME` is not set for some reason, this
+    function will simply return `context["ti"].log_url`
+    """
+
+    domain_name = Variable.get("stadium_domain_name", None)
+    log_url = context["ti"].log_url
+
+    if not domain_name:
+        return log_url
+
+    parsed = urlparse(log_url)
+    parsed = parsed._replace(netloc=domain_name)
+
+    return parsed
 
 
 def _execute_slack_message(http_conn_id: str, message: str, **kwargs):
@@ -12,28 +44,31 @@ def _execute_slack_message(http_conn_id: str, message: str, **kwargs):
 
     Kwargs in init are passed to SlackWebhookOperator.
     """
-    return SlackWebhookHook(slack_webhook_conn_id=http_conn_id, **kwargs).send(text=message)
+    return SlackWebhookHook(slack_webhook_conn_id=http_conn_id, **kwargs).send(
+        text=message
+    )
+
 
 def slack_alert_failure(context: dict, http_conn_id: str, **kwargs):
-    """  """
     message = textwrap.dedent(f"""
         :red_circle: Task Failed. 
-        *Task*: { context['ti'].task_id }
-        *Dag*: { context['ti'].dag_id }
-        *Execution Time*: { context['dag_run'].logical_date }
-        *Log Url*: { context['ti'].log_url }
+        *Task*: {context["ti"].task_id}
+        *Dag*: {context["ti"].dag_id}
+        *Execution Time*: {context["dag_run"].logical_date}
+        *Log Url*: {make_log_url(context)}
     """)
     return _execute_slack_message(http_conn_id=http_conn_id, message=message, **kwargs)
 
+
 def slack_alert_success(context: dict, http_conn_id: str, **kwargs):
-    """  """
     message = textwrap.dedent(f"""
         :heavy_check_mark: Task Succeeded. 
-        *Task*: { context['ti'].task_id }
-        *Dag*: { context['ti'].dag_id }
-        *Execution Time*: { context['dag_run'].logical_date }
+        *Task*: {context["ti"].task_id}
+        *Dag*: {context["ti"].dag_id}
+        *Execution Time*: {context["dag_run"].logical_date}
     """)
     return _execute_slack_message(http_conn_id=http_conn_id, message=message, **kwargs)
+
 
 def slack_alert_sla_miss(http_conn_id: str, *args, slas: list, **kwargs):
     """
@@ -53,68 +88,69 @@ def slack_alert_sla_miss(http_conn_id: str, *args, slas: list, **kwargs):
     """)
     return _execute_slack_message(http_conn_id=http_conn_id, message=message, **kwargs)
 
+
 def slack_alert_download_failure(
     context: dict,
     http_conn_id: str,
     remote_path: str,
     local_path: str,
-    error: Union[str, Exception],
-    **kwargs
+    error: str | Exception,
+    **kwargs,
 ):
-    """  """
     message = textwrap.dedent(f"""
         :red_circle: File did not download
         *Remote Path*: {remote_path}
         *Local Path*: {local_path}
-        *Task*: {context['ti'].task_id}
-        *Dag*: {context['ti'].dag_id}
-        *Execution Time*: {context['dag_run'].logical_date}
-        *Log Url*: {context['ti'].log_url}
+        *Task*: {context["ti"].task_id}
+        *Dag*: {context["ti"].dag_id}
+        *Execution Time*: {context["dag_run"].logical_date}
+        *Log Url*: {make_log_url(context)}
         *Error*: {error}
     """)
     return _execute_slack_message(http_conn_id=http_conn_id, message=message, **kwargs)
+
 
 def slack_alert_s3_upload_failure(
     context: dict,
     http_conn_id: str,
     local_path: str,
     file_key: str,
-    error: Union[str, Exception],
-    **kwargs
+    error: str | Exception,
+    **kwargs,
 ):
-    """  """
     message = textwrap.dedent(f"""
         :red_circle: File did not upload to S3
         *File Path*: {local_path}
         *File Key*: {file_key}
-        *Task*: { context['ti'].task_id }
-        *Dag*: { context['ti'].dag_id }
-        *Execution Time*: { context['dag_run'].logical_date }
-        *Log Url*: { context['ti'].log_url }
+        *Task*: {context["ti"].task_id}
+        *Dag*: {context["ti"].dag_id}
+        *Execution Time*: {context["dag_run"].logical_date}
+        *Log Url*: {make_log_url(context)}
         *Error*: {error}
     """)
     return _execute_slack_message(http_conn_id=http_conn_id, message=message, **kwargs)
+
 
 def slack_alert_insert_failure(
     context: dict,
     http_conn_id: str,
     file_key: str,
     table: str,
-    error: Union[str, Exception],
-    **kwargs
+    error: str | Exception,
+    **kwargs,
 ):
-    """  """
     message = textwrap.dedent(f"""
         :red_circle: File did not insert to database
         *File Key*: {file_key}
         *Dest Table*: {table}
-        *Task*: {context['ti'].task_id}
-        *Dag*: {context['ti'].dag_id}
-        *Execution Time*: {context['dag_run'].logical_date}
-        *Log Url*: {context['ti'].log_url}
+        *Task*: {context["ti"].task_id}
+        *Dag*: {context["ti"].dag_id}
+        *Execution Time*: {context["dag_run"].logical_date}
+        *Log Url*: {make_log_url(context)}
         *Error*: {error}
     """)
     return _execute_slack_message(http_conn_id=http_conn_id, message=message, **kwargs)
+
 
 def slack_alert_file_format_failure(
     context: dict,
@@ -123,37 +159,36 @@ def slack_alert_file_format_failure(
     file_type: str,
     cols_expected: list,
     cols_found: list,
-    **kwargs
+    **kwargs,
 ):
-    """  """
     message = textwrap.dedent(f"""
         :red_circle: File did not match expected spec
         *File Path*: {local_path}
         *File Type*: {file_type}
         *Exp. Cols*: {cols_expected}
         *Found Cols*: {cols_found}
-        *Task*: { context['ti'].task_id }
-        *Dag*: { context['ti'].dag_id }
-        *Execution Time*: { context['dag_run'].logical_date }
-        *Log Url*: { context['ti'].log_url }
+        *Task*: {context["ti"].task_id}
+        *Dag*: {context["ti"].dag_id}
+        *Execution Time*: {context["dag_run"].logical_date}
+        *Log Url*: {make_log_url(context)}
     """)
     return _execute_slack_message(http_conn_id=http_conn_id, message=message, **kwargs)
+
 
 def slack_alert_match_spec_failure(
     context: dict,
     http_conn_id: str,
     local_path: str,
-    error: Union[str, Exception],
-    **kwargs
+    error: str | Exception,
+    **kwargs,
 ):
-    """  """
     message = textwrap.dedent(f"""
         :red_circle: File did not match file spec
         *File Path*: {local_path}
-        *Task*: {context['ti'].task_id}
-        *Dag*: {context['ti'].dag_id}
-        *Execution Time*: {context['dag_run'].logical_date}
-        *Log Url*: {context['ti'].log_url}
+        *Task*: {context["ti"].task_id}
+        *Dag*: {context["ti"].dag_id}
+        *Execution Time*: {context["dag_run"].logical_date}
+        *Log Url*: {make_log_url(context)}
         *Error*: {error}
     """)
     return _execute_slack_message(http_conn_id=http_conn_id, message=message, **kwargs)
