@@ -8,6 +8,7 @@ from ea_airflow_util.dags.s3_to_snowflake_dag import S3ToSnowflakeDag
 from ea_airflow_util.dags.dbt_snapshot_dag import DbtSnapshotDag
 from ea_airflow_util.dags.sftp_to_snowflake_dag import SFTPToSnowflakeDag
 from ea_airflow_util.dags.sharefile_custom_users_dag import LoadSharefileCustomUsersDag
+from ea_airflow_util.dags.sharefile_to_snowflake_dag import SharefileToSnowflakeDag
 from ea_airflow_util.dags.snowflake_keypair_dag import SnowflakeKeypairRotationDag
 
 
