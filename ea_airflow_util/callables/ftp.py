@@ -1,6 +1,6 @@
 import logging
 import os
-
+from tempfile import TemporaryDirectory
 from typing import Optional, Tuple, Union
 
 from ea_airflow_util.callables import slack
@@ -47,14 +47,18 @@ def download_all(
             local_path  = os.path.join(local_dir, file.lower().replace(' ', '_'))
 
         try:
-            hook.retrieve_large_file(remote_path, local_path)
+            # A connection failure must not remove a previous download.
+            with TemporaryDirectory(dir=local_dir) as staging:
+                partial = os.path.join(staging, "download")
+                hook.retrieve_large_file(remote_path, partial)
+                os.replace(partial, local_path)
         except Exception as err:
             logging.error(err)
 
-            if slack_conn_id := context["dag"].user_defined_macros.get("slack_conn_id"):
+            macros = getattr(context.get("dag"), "user_defined_macros", None) or {}
+            slack_conn_id = macros.get("slack_conn_id")
+            if slack_conn_id and context.get("ti") is not None and context.get("dag_run") is not None:
                 slack.slack_alert_download_failure(
                     context=context, http_conn_id=slack_conn_id,
                     remote_path=remote_path, local_path=local_path, error=err
                 )
-
-            os.remove(local_path)  # this exception (when sftp connection closes) will create a ghost file
